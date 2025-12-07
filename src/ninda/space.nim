@@ -16,3 +16,7 @@ export manager.Subscription
 export manager.subscribeAsync, manager.subscribe
 export manager.unsubscribe, manager.recvEvent, manager.tryRecvEvent
 export manager.isActive
+
+# Bulk operation exports
+export manager.writeAllAsync, manager.writeAll
+export manager.takeAllAsync, manager.takeAll

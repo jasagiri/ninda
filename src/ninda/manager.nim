@@ -226,3 +226,27 @@ proc tryRecvEvent*(sub: Subscription): Option[TupleEvent] =
 proc isActive*(sub: Subscription): bool =
   ## Check if subscription is still active
   sub.active
+
+# Bulk operations
+
+proc writeAllAsync*(ts: TupleSpace, tuples: seq[Tuple], expirations: seq[int64] = @[]): Future[int] {.async.} =
+  ## Write multiple tuples atomically (async)
+  ## Returns number of tuples written
+  let (msg, reply) = newWriteAllMessage(tuples, expirations)
+  await ts.mailbox.send(msg)
+  let result = await reply.recv()
+  return result.count
+
+proc writeAll*(ts: TupleSpace, tuples: seq[Tuple], expirations: seq[int64] = @[]): int =
+  ## Write multiple tuples atomically (sync)
+  waitFor ts.writeAllAsync(tuples, expirations)
+
+proc takeAllAsync*(ts: TupleSpace, pattern: Pattern, limit: int = high(int)): Future[seq[Tuple]] {.async.} =
+  ## Take all matching tuples up to limit (async)
+  let (msg, reply) = newTakeAllMessage(pattern, limit)
+  await ts.mailbox.send(msg)
+  return await reply.recv()
+
+proc takeAll*(ts: TupleSpace, pattern: Pattern, limit: int = high(int)): seq[Tuple] =
+  ## Take all matching tuples up to limit (sync)
+  waitFor ts.takeAllAsync(pattern, limit)

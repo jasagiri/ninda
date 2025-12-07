@@ -203,3 +203,25 @@ proc newUnsubscribeMessage*(subscriptionId: uint64): SpaceMessage =
     kind: smkUnsubscribe,
     unsubId: subscriptionId
   )
+
+proc newWriteAllMessage*(tuples: seq[Tuple], expirations: seq[int64] = @[]): (SpaceMessage, BoundedChannel[WriteAllResult]) =
+  ## Create a write-all message with reply channel
+  let reply = newBoundedChannel[WriteAllResult](1)
+  let msg = SpaceMessage(
+    kind: smkWriteAll,
+    writeTuples: tuples,
+    writeExpirations: expirations,
+    writeAllReply: reply
+  )
+  (msg, reply)
+
+proc newTakeAllMessage*(pattern: Pattern, limit: int = high(int)): (SpaceMessage, BoundedChannel[seq[Tuple]]) =
+  ## Create a take-all message with reply channel
+  let reply = newBoundedChannel[seq[Tuple]](1)
+  let msg = SpaceMessage(
+    kind: smkTakeAll,
+    takeAllPattern: pattern,
+    takeAllLimit: limit,
+    takeAllReply: reply
+  )
+  (msg, reply)
