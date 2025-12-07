@@ -2,7 +2,7 @@
 ## T008: Test channel operations and backpressure strategies
 
 import std/[unittest, asyncdispatch, options]
-import ninda/actor/channel
+import ../../src/ninda/actor/channel
 
 suite "BoundedChannel - Basic Operations":
   test "create channel with capacity":
