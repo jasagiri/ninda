@@ -6,6 +6,7 @@
 import ./manager
 export manager.TupleSpace
 export manager.writeAsync, manager.readAsync, manager.takeAsync
+export manager.tryReadAsync, manager.tryTakeAsync, manager.readAllAsync
 export manager.tryRead, manager.tryTake, manager.readAll
 export manager.write, manager.read, manager.take
 export manager.name

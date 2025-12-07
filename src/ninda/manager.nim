@@ -103,7 +103,27 @@ proc takeAsync*(ts: TupleSpace, pattern: Pattern, timeout: int64 = -1): Future[T
     raise newException(TimeoutError, "Take timed out")
   return result.get()
 
-# Non-blocking operations
+# Non-blocking async operations
+
+proc tryReadAsync*(ts: TupleSpace, pattern: Pattern): Future[Option[Tuple]] {.async.} =
+  ## Non-blocking read - returns immediately (async)
+  let (msg, reply) = newTryReadMessage(pattern)
+  await ts.mailbox.send(msg)
+  return await reply.recv()
+
+proc tryTakeAsync*(ts: TupleSpace, pattern: Pattern): Future[Option[Tuple]] {.async.} =
+  ## Non-blocking take - returns immediately (async)
+  let (msg, reply) = newTryTakeMessage(pattern)
+  await ts.mailbox.send(msg)
+  return await reply.recv()
+
+proc readAllAsync*(ts: TupleSpace, pattern: Pattern): Future[seq[Tuple]] {.async.} =
+  ## Read all matching tuples (async)
+  let (msg, reply) = newReadAllMessage(pattern)
+  await ts.mailbox.send(msg)
+  return await reply.recv()
+
+# Non-blocking sync operations
 
 proc tryRead*(ts: TupleSpace, pattern: Pattern): Option[Tuple] =
   ## Non-blocking read - returns immediately
