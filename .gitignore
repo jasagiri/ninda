@@ -26,3 +26,5 @@ Thumbs.db
 
 # Nim libraries
 nimble.lock
+src/ninda/cli
+src/ninda/distributed/cluster
