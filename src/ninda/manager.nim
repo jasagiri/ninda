@@ -174,3 +174,55 @@ proc read*(ts: TupleSpace, pattern: Pattern, timeout: int64 = -1): Tuple =
 proc take*(ts: TupleSpace, pattern: Pattern, timeout: int64 = -1): Tuple =
   ## Take a matching tuple (sync wrapper)
   waitFor ts.takeAsync(pattern, timeout)
+
+# Subscription operations
+
+type
+  Subscription* = ref object
+    ## Handle to an active subscription
+    id: uint64
+    channel: BoundedChannel[TupleEvent]
+    mailbox: BoundedChannel[SpaceMessage]
+    active: bool
+
+proc subscribeAsync*(ts: TupleSpace, pattern: Pattern,
+                     events: set[EventType], bufferSize: int = 100): Future[Subscription] {.async.} =
+  ## Subscribe to events matching pattern (async)
+  let eventChannel = newBoundedChannel[TupleEvent](bufferSize)
+  let (msg, idReply) = newSubscribeMessage(pattern, events, eventChannel)
+  await ts.mailbox.send(msg)
+  let subId = await idReply.recv()
+  return Subscription(
+    id: subId,
+    channel: eventChannel,
+    mailbox: ts.mailbox,
+    active: true
+  )
+
+proc subscribe*(ts: TupleSpace, pattern: Pattern,
+                events: set[EventType], bufferSize: int = 100): Subscription =
+  ## Subscribe to events matching pattern (sync)
+  waitFor ts.subscribeAsync(pattern, events, bufferSize)
+
+proc unsubscribe*(sub: Subscription) =
+  ## Unsubscribe from events
+  if sub.active:
+    sub.active = false
+    let msg = newUnsubscribeMessage(sub.id)
+    # Fire and forget - don't wait for response
+    proc doUnsub() {.async.} =
+      await sub.mailbox.send(msg)
+    asyncCheck doUnsub()
+    sub.channel.close()
+
+proc recvEvent*(sub: Subscription): Future[TupleEvent] {.async.} =
+  ## Receive next event (blocking)
+  return await sub.channel.recv()
+
+proc tryRecvEvent*(sub: Subscription): Option[TupleEvent] =
+  ## Try to receive event (non-blocking)
+  return sub.channel.tryRecv()
+
+proc isActive*(sub: Subscription): bool =
+  ## Check if subscription is still active
+  sub.active

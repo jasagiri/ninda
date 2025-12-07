@@ -21,11 +21,23 @@ type
     registeredAt: int64
     timeout: int64  # -1 = infinite
 
+  Subscriber = object
+    ## Active subscription for event notifications
+    id: uint64
+    pattern: Pattern
+    eventTypes: set[EventType]
+    channel: BoundedChannel[TupleEvent]
+
   TupleSpaceActorState = ref object
     name: string
     store: IndexedTupleStore
     waiters: seq[Waiter]
     nextWaiterId: uint64
+    subscribers: seq[Subscriber]
+    nextSubscriberId: uint64
+
+# Forward declaration for mutual recursion
+proc notifySubscribers(state: TupleSpaceActorState, eventType: EventType, data: Tuple)
 
 proc tryDeliverToWaiters(state: TupleSpaceActorState, entry: TupleEntry): bool =
   ## Try to deliver a tuple to a waiting reader/taker
@@ -40,8 +52,9 @@ proc tryDeliverToWaiters(state: TupleSpaceActorState, entry: TupleEntry): bool =
         state.waiters.delete(i)
 
         if waiter.take:
-          # For take, remove the tuple from store
+          # For take, remove the tuple from store and notify
           discard state.store.remove(entry.id)
+          notifySubscribers(state, evTake, entry.data)
           return true
         else:
           # For read, tuple stays, but don't deliver to more waiters
@@ -64,6 +77,28 @@ proc checkTimeouts(state: TupleSpaceActorState, now: int64) =
   for i in countdown(toRemove.high, 0):
     state.waiters.delete(toRemove[i])
 
+proc notifySubscribers(state: TupleSpaceActorState, eventType: EventType, data: Tuple) =
+  ## Notify all matching subscribers of an event
+  let now = getTime().toUnix() * 1000
+  var closedSubs: seq[int] = @[]
+
+  for i, sub in state.subscribers:
+    if eventType in sub.eventTypes and matches(sub.pattern, data):
+      let event = TupleEvent(
+        eventType: eventType,
+        data: data,
+        spaceName: state.name,
+        timestamp: initTime(now div 1000, (now mod 1000) * 1_000_000)
+      )
+      let result = sub.channel.trySend(event)
+      if not result.isOk:
+        # Channel closed or full, mark for removal
+        closedSubs.add(i)
+
+  # Remove closed subscribers
+  for i in countdown(closedSubs.high, 0):
+    state.subscribers.delete(closedSubs[i])
+
 proc handleWrite(state: TupleSpaceActorState, msg: SpaceMessage) {.async.} =
   ## Handle write message
   let expiration = if msg.writeExpiration > 0:
@@ -72,6 +107,9 @@ proc handleWrite(state: TupleSpaceActorState, msg: SpaceMessage) {.async.} =
     0'i64
 
   let entry = state.store.add(msg.writeTuple, expiration)
+
+  # Notify subscribers of write event
+  notifySubscribers(state, evWrite, msg.writeTuple)
 
   # Try to deliver to waiting readers/takers
   discard tryDeliverToWaiters(state, entry)
@@ -88,6 +126,8 @@ proc handleRead(state: TupleSpaceActorState, msg: SpaceMessage, take: bool) {.as
 
   if found.isSome:
     # Immediate match
+    if take:
+      notifySubscribers(state, evTake, found.get().data)
     await msg.readReply.send(some(found.get().data))
   else:
     # Register waiter
@@ -110,6 +150,8 @@ proc handleTryRead(state: TupleSpaceActorState, msg: SpaceMessage, take: bool) {
     state.store.findFirst(msg.tryPattern)
 
   if found.isSome:
+    if take:
+      notifySubscribers(state, evTake, found.get().data)
     await msg.tryReply.send(some(found.get().data))
   else:
     await msg.tryReply.send(none(Tuple))
@@ -123,7 +165,12 @@ proc handleReadAll(state: TupleSpaceActorState, msg: SpaceMessage) {.async.} =
 proc handleExpireCheck(state: TupleSpaceActorState) =
   ## Handle expiration check
   let now = getTime().toUnix() * 1000
-  discard state.store.removeExpired(now)
+  let expired = state.store.removeExpired(now)
+
+  # Notify subscribers of expired tuples
+  for entry in expired:
+    notifySubscribers(state, evExpire, entry.data)
+
   checkTimeouts(state, now)
 
 proc runTupleSpaceActor*(mailbox: BoundedChannel[SpaceMessage],
@@ -133,7 +180,9 @@ proc runTupleSpaceActor*(mailbox: BoundedChannel[SpaceMessage],
     name: name,
     store: newIndexedTupleStore(),
     waiters: @[],
-    nextWaiterId: 1
+    nextWaiterId: 1,
+    subscribers: @[],
+    nextSubscriberId: 1
   )
 
   while true:
@@ -186,12 +235,22 @@ proc runTupleSpaceActor*(mailbox: BoundedChannel[SpaceMessage],
         handleExpireCheck(state)
 
       of smkSubscribe:
-        # TODO: Implement subscription handling
-        discard
+        let sub = Subscriber(
+          id: state.nextSubscriberId,
+          pattern: msg.subPattern,
+          eventTypes: msg.subEvents,
+          channel: msg.subChannel
+        )
+        state.subscribers.add(sub)
+        await msg.subIdReply.send(state.nextSubscriberId)
+        state.nextSubscriberId.inc
 
       of smkUnsubscribe:
-        # TODO: Implement unsubscribe handling
-        discard
+        # Find and remove subscriber
+        for i in countdown(state.subscribers.high, 0):
+          if state.subscribers[i].id == msg.unsubId:
+            state.subscribers.delete(i)
+            break
 
       of smkGetMetrics:
         # TODO: Implement metrics

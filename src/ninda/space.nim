@@ -10,3 +10,9 @@ export manager.tryReadAsync, manager.tryTakeAsync, manager.readAllAsync
 export manager.tryRead, manager.tryTake, manager.readAll
 export manager.write, manager.read, manager.take
 export manager.name
+
+# Subscription exports
+export manager.Subscription
+export manager.subscribeAsync, manager.subscribe
+export manager.unsubscribe, manager.recvEvent, manager.tryRecvEvent
+export manager.isActive

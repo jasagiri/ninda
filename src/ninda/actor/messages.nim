@@ -183,3 +183,23 @@ proc newReadAllMessage*(pattern: Pattern): (SpaceMessage, BoundedChannel[seq[Tup
 proc newExpireCheckMessage*(): SpaceMessage =
   ## Create an expiration check message (no reply needed)
   SpaceMessage(kind: smkExpireCheck)
+
+proc newSubscribeMessage*(pattern: Pattern, events: set[EventType],
+                          channel: BoundedChannel[TupleEvent]): (SpaceMessage, BoundedChannel[uint64]) =
+  ## Create a subscribe message with reply channel for subscription ID
+  let idReply = newBoundedChannel[uint64](1)
+  let msg = SpaceMessage(
+    kind: smkSubscribe,
+    subPattern: pattern,
+    subEvents: events,
+    subChannel: channel,
+    subIdReply: idReply
+  )
+  (msg, idReply)
+
+proc newUnsubscribeMessage*(subscriptionId: uint64): SpaceMessage =
+  ## Create an unsubscribe message
+  SpaceMessage(
+    kind: smkUnsubscribe,
+    unsubId: subscriptionId
+  )
