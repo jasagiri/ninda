@@ -70,6 +70,31 @@ proc toValue*(v: seq[TupleValue]): TupleValue =
   ## Create a nested tuple value
   TupleValue(kind: tvkTuple, tupleVal: v)
 
+# Convenience constructors (aliases)
+proc intVal*(v: int64): TupleValue =
+  ## Alias for toValue(int64)
+  TupleValue(kind: tvkInt, intVal: v)
+
+proc intVal*(v: int): TupleValue =
+  ## Alias for toValue(int)
+  TupleValue(kind: tvkInt, intVal: v.int64)
+
+proc floatVal*(v: float64): TupleValue =
+  ## Alias for toValue(float64)
+  TupleValue(kind: tvkFloat, floatVal: v)
+
+proc strVal*(v: string): TupleValue =
+  ## Alias for toValue(string)
+  TupleValue(kind: tvkString, strVal: v)
+
+proc boolVal*(v: bool): TupleValue =
+  ## Alias for toValue(bool)
+  TupleValue(kind: tvkBool, boolVal: v)
+
+proc tupleVal*(v: seq[TupleValue]): TupleValue =
+  ## Alias for toValue(seq[TupleValue])
+  TupleValue(kind: tvkTuple, tupleVal: v)
+
 proc toTuple*(values: varargs[TupleValue]): Tuple =
   ## Create a tuple from varargs of values
   result = @[]
