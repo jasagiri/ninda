@@ -1,6 +1,6 @@
 # Package
 
-version       = "0.0.2"
+version       = "0.0.3"
 author        = "jasagiri"
 description   = "Tuple space library for distributed computing in Nim"
 license       = "MIT"
@@ -14,3 +14,5 @@ requires "nim >= 2.0.0"
 # Tasks
 task test, "Run tests":
   exec "nim c -r tests/test_lease.nim"
+  exec "nim c -r tests/test_barrier.nim"
+  exec "nim c -r tests/test_rendezvous.nim"
