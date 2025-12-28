@@ -1,6 +1,6 @@
 # Package
 
-version       = "0.0.1"
+version       = "0.0.2"
 author        = "jasagiri"
 description   = "Tuple space library for distributed computing in Nim"
 license       = "MIT"
@@ -10,3 +10,7 @@ bin           = @["cli/ninda_cli"]
 # Dependencies
 
 requires "nim >= 2.0.0"
+
+# Tasks
+task test, "Run tests":
+  exec "nim c -r tests/test_lease.nim"
