@@ -9,7 +9,9 @@
 import ./coordination/lease
 import ./coordination/barrier
 import ./coordination/rendezvous
+import ./coordination/capability
 
 export lease
 export barrier
 export rendezvous
+export capability
