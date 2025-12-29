@@ -1,18 +1,37 @@
 # Package
 
-version       = "0.0.3"
+version       = "0.0.4"
 author        = "jasagiri"
 description   = "Tuple space library for distributed computing in Nim"
-license       = "MIT"
+license       = "Apache-2.0"
 srcDir        = "src"
 bin           = @["cli/ninda_cli"]
 
 # Dependencies
 
 requires "nim >= 2.0.0"
+requires "checksums >= 0.1.0"
 
 # Tasks
 task test, "Run tests":
+  # Unit tests
+  exec "nim c -r tests/unit/test_tuple.nim"
+  exec "nim c -r tests/unit/test_matching.nim"
+  exec "nim c -r tests/unit/test_channel.nim"
+  exec "nim c -r tests/unit/test_macros.nim"
+  exec "nim c -r tests/unit/test_wal.nim"
+  exec "nim c -r tests/unit/test_supervisor.nim"
+  exec "nim c -r tests/unit/test_protocol.nim"
+  exec "nim c -r tests/unit/test_crdt_space.nim"
+  exec "nim c -r tests/unit/test_partition.nim"
+  exec "nim c -r tests/unit/test_consensus.nim"
+  exec "nim c -r tests/unit/test_monitor.nim"
+  exec "nim c -r tests/unit/test_errors.nim"
+  exec "nim c -r tests/unit/test_events.nim"
+  exec "nim c -r tests/unit/test_index.nim"
+  exec "nim c -r tests/unit/test_logging.nim"
+  # Coordination tests
   exec "nim c -r tests/test_lease.nim"
   exec "nim c -r tests/test_barrier.nim"
   exec "nim c -r tests/test_rendezvous.nim"
+  exec "nim c -r tests/test_capability.nim"
