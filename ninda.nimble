@@ -1,6 +1,6 @@
 # Package
 
-version       = "0.0.4"
+version       = "0.1.0"
 author        = "jasagiri"
 description   = "Tuple space library for distributed computing in Nim"
 license       = "Apache-2.0"
@@ -30,6 +30,12 @@ task test, "Run tests":
   exec "nim c -r tests/unit/test_events.nim"
   exec "nim c -r tests/unit/test_index.nim"
   exec "nim c -r tests/unit/test_logging.nim"
+  exec "nim c -r tests/unit/test_cli.nim"
+  exec "nim c -r tests/unit/test_messages.nim"
+  exec "nim c -r tests/unit/test_supervised.nim"
+  exec "nim c -r tests/unit/test_cluster.nim"
+  exec "nim c -r tests/unit/test_actor_space.nim"
+  exec "nim c -r tests/unit/test_error_cases.nim"
   # Coordination tests
   exec "nim c -r tests/test_lease.nim"
   exec "nim c -r tests/test_barrier.nim"
