@@ -209,8 +209,16 @@ proc newWALBackend*(path: string): WALBackend =
   else:
     result.file = newFileStream(path, fmWrite)
 
+proc isClosed*(wal: WALBackend): bool =
+  ## True after `close`: the WAL accepts no more entries.
+  wal.file.isNil
+
 proc append*(wal: WALBackend, entry: WALEntry) =
-  ## Append an entry to the WAL
+  ## Append an entry to the WAL. Raises PersistenceError once it is closed:
+  ## the entry would otherwise be lost (or the process crash on the closed
+  ## stream).
+  if wal.isClosed:
+    raise newPersistenceError("WAL " & wal.path & " is closed; entry not written")
   var e = entry
   if e.seqNum == 0:
     inc wal.currentSeqNum
@@ -222,7 +230,9 @@ proc append*(wal: WALBackend, entry: WALEntry) =
   wal.file.write(data)
 
 proc flush*(wal: WALBackend) =
-  ## Flush WAL to disk
+  ## Flush WAL to disk. Raises PersistenceError once it is closed.
+  if wal.isClosed:
+    raise newPersistenceError("WAL " & wal.path & " is closed; nothing to flush")
   wal.file.flush()
 
 proc close*(wal: WALBackend) =

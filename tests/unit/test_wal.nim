@@ -5,6 +5,8 @@
 import std/[unittest, os, times]
 import ../../src/ninda/types
 import ../../src/ninda/persistence/wal
+import ../../src/ninda/errors
+import ../../src/ninda/manager
 
 suite "WAL Entry Serialization":
   test "serialize write entry":
@@ -291,3 +293,43 @@ suite "WAL Backend - Compaction":
     check "keep2" in remaining
     check "remove" notin remaining
     wal2.close()
+
+suite "WAL after close":
+  test "Given a closed WAL When appending Then it raises PersistenceError instead of crashing":
+    let path = getTempDir() / "ninda_wal_closed_append.wal"
+    removeFile(path)
+    let wal = newWALBackend(path)
+    wal.close()
+    expect PersistenceError:
+      wal.append(WALEntry(op: walWrite, tupleData: toTuple(strVal("late"))))
+    removeFile(path)
+
+  test "Given a closed WAL When flushing Then it raises PersistenceError":
+    let path = getTempDir() / "ninda_wal_closed_flush.wal"
+    removeFile(path)
+    let wal = newWALBackend(path)
+    wal.close()
+    expect PersistenceError:
+      wal.flush()
+    removeFile(path)
+
+  test "Given a closed WAL When closing again Then nothing happens":
+    let path = getTempDir() / "ninda_wal_closed_twice.wal"
+    removeFile(path)
+    let wal = newWALBackend(path)
+    wal.close()
+    wal.close()
+    check wal.isClosed
+    removeFile(path)
+
+suite "SpaceManager after shutdown":
+  test "Given a manager with a WAL that was shut down When writing Then it raises PersistenceError":
+    let path = getTempDir() / "ninda_manager_after_shutdown.wal"
+    removeFile(path)
+    let mgr = newSpaceManager(path)
+    let space = mgr.space("after-shutdown")
+    mgr.shutdown()
+    mgr.shutdown()  # a second shutdown does nothing more
+    expect PersistenceError:
+      space.write(toTuple(strVal("late")))
+    removeFile(path)

@@ -82,8 +82,9 @@ proc newSpaceManager*(walPath: string): SpaceManager =
   newSpaceManager(config)
 
 proc shutdown*(manager: SpaceManager) =
-  ## Shutdown manager and close WAL
-  if not manager.wal.isNil:
+  ## Shutdown manager and close WAL. Shutting down twice does nothing more;
+  ## writing after shutdown raises PersistenceError from the WAL.
+  if not manager.wal.isNil and not manager.wal.isClosed:
     manager.wal.flush()
     manager.wal.close()
 
