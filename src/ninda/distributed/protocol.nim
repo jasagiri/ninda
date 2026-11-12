@@ -6,7 +6,7 @@
 ##   8 bytes: request ID (little-endian)
 ##   N bytes: payload (type-specific)
 
-import std/[streams]
+import std/[streams, strutils, enumutils]
 import ../types
 
 type
@@ -234,6 +234,13 @@ proc serialize*(msg: ProtocolMessage): string =
   frameStream.setPosition(0)
   result = frameStream.readAll()
 
+proc messageTypeOf(b: int): MessageType =
+  ## The message type a wire byte names. MessageType has holes, so the byte is
+  ## matched, not converted: a converted unknown byte would be no member at all.
+  for t in MessageType:
+    if ord(t) == b: return t
+  raise newException(ValueError, "unknown message type 0x" & toHex(b, 2))
+
 proc deserializeMessage*(data: string): (ProtocolMessage, int) =
   ## Deserialize a protocol message from wire format
   ## Returns (message, bytes_consumed)
@@ -248,7 +255,7 @@ proc deserializeMessage*(data: string): (ProtocolMessage, int) =
   if data.len < 4 + frameLen:
     return (ProtocolMessage(), 0)
 
-  let msgType = MessageType(s.readChar().ord)
+  let msgType = messageTypeOf(s.readChar().ord)
   let requestId = s.readUint64()
 
   var msg = s.deserializePayload(msgType)

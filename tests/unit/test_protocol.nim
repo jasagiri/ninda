@@ -2,7 +2,7 @@
 ##
 ## Tests wire protocol message serialization/deserialization
 
-import std/[unittest, options]
+import std/[unittest]
 import ../../src/ninda/types
 import ../../src/ninda/distributed/protocol
 
@@ -177,3 +177,10 @@ suite "Protocol - Frame Boundaries":
     let incomplete = data[0..10]
     let (_, bytesRead) = deserializeMessage(incomplete)
     check bytesRead == 0  # Indicates need more data
+
+suite "Unknown message types":
+  test "Given a frame whose type byte names no message type When deserializing Then it is refused":
+    var frame = serialize(ProtocolMessage(msgType: mtWrite, requestId: 7))
+    frame[4] = char(0x7F)
+    expect ValueError:
+      discard deserializeMessage(frame)
