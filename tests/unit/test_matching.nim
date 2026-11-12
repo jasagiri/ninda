@@ -1,7 +1,7 @@
 ## Unit tests for pattern matching algorithm
 ## T007: Test pattern matching with exact values and wildcards
 
-import std/[unittest, options]
+import std/[unittest]
 import ../../src/ninda/types
 import ../../src/ninda/matching
 

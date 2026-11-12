@@ -1,6 +1,6 @@
 ## Tests for Raft-based consensus
 
-import std/[unittest, asyncdispatch, options, tables, strutils]
+import std/[unittest, options, tables, strutils]
 import ../../src/ninda/types
 import ../../src/ninda/distributed/consensus
 

@@ -1,7 +1,7 @@
 ## Unit tests for TupleValue, Tuple, and Pattern types
 ## T006: Test tuple value creation and type discrimination
 
-import std/[unittest, options]
+import std/[unittest]
 import ../../src/ninda/types
 
 suite "TupleValue":

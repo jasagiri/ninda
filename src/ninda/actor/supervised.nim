@@ -8,11 +8,10 @@
 ## This follows the "ninda way" where the tuple space is the central
 ## coordination mechanism.
 
-import std/[asyncdispatch, tables, strformat, options]
+import std/[asyncdispatch, tables, strformat]
 import ./supervisor
 import ./monitor
 import ../manager
-import ../types
 
 type
   SupervisedWorkerConfig* = object

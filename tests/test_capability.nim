@@ -1,7 +1,7 @@
 ## Tests for capability coordination module
 
 import unittest
-import std/[asyncdispatch, options, os, sets, strutils]
+import std/[options, os, strutils]
 import ../src/ninda/types
 import ../src/ninda/manager
 import ../src/ninda/coordination/capability

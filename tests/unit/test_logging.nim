@@ -1,7 +1,7 @@
 ## Tests for logging module
 
 import unittest
-import std/[strutils, json]
+
 import ../../src/ninda/logging
 
 suite "LogLevel":

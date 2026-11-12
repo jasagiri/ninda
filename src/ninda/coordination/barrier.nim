@@ -8,7 +8,7 @@
 ## - Arrival: Process signaling it has reached the barrier
 ## - Release: All processes released when count is reached or timeout expires
 
-import std/[asyncdispatch, options, tables, times, strutils]
+import std/[asyncdispatch, options, times, strutils]
 import ../types
 import ../manager
 

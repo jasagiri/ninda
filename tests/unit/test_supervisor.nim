@@ -2,7 +2,7 @@
 ##
 ## Tests supervisor restart strategies and policies
 
-import std/[unittest, asyncdispatch, times]
+import std/[unittest, asyncdispatch]
 import ../../src/ninda/actor/supervisor
 
 suite "Supervisor - Restart Strategies":

@@ -1,6 +1,6 @@
 ## Tests for consistent hashing / partition routing
 
-import std/[unittest, sequtils]
+import std/[unittest]
 import ../../src/ninda/types
 import ../../src/ninda/distributed/partition
 

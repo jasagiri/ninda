@@ -9,7 +9,7 @@
 ## - Accept: Second party accepts and provides response data
 ## - Exchange: Both parties receive each other's data atomically
 
-import std/[asyncdispatch, options, tables, times, strutils]
+import std/[asyncdispatch, options, times, strutils]
 import ../types
 import ../manager
 

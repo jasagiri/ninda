@@ -3,7 +3,7 @@
 ## Implements Erlang-style supervision with restart strategies
 ## and intensity-based restart limiting
 
-import std/[asyncdispatch, tables, times, sequtils]
+import std/[asyncdispatch, tables, times]
 
 type
   RestartStrategy* = enum

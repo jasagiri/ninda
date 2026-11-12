@@ -2,7 +2,7 @@
 ## Note: events.nim has issues with tryRecv, so we test what we can
 
 import unittest
-import std/[options]
+
 import ../../src/ninda/types
 
 # Import types directly without events to avoid compilation issues

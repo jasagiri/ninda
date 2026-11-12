@@ -2,7 +2,7 @@
 ##
 ## Tests message creation helpers and message type definitions
 
-import std/[unittest, options]
+import std/[unittest]
 import ../../src/ninda/types
 import ../../src/ninda/actor/channel
 import ../../src/ninda/actor/messages

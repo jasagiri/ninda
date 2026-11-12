@@ -1,7 +1,7 @@
 ## Tests for rendezvous coordination module
 
 import unittest
-import std/[asyncdispatch, options, os]
+import std/[asyncdispatch, options]
 import ../src/ninda/types
 import ../src/ninda/manager
 import ../src/ninda/coordination/rendezvous

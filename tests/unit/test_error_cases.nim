@@ -4,12 +4,10 @@
 
 import std/[unittest, asyncdispatch, options, os, times]
 import ../../src/ninda/types
-import ../../src/ninda/errors
 import ../../src/ninda/manager
 import ../../src/ninda/matching
 import ../../src/ninda/persistence/wal
 import ../../src/ninda/actor/channel
-import ../../src/ninda/actor/messages
 import ../../src/ninda/coordination/lease
 import ../../src/ninda/coordination/barrier
 import ../../src/ninda/coordination/capability

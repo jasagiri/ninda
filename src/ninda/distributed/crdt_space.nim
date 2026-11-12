@@ -4,7 +4,7 @@
 ## Vector Clocks for causality tracking.
 ## Designed for eventual consistency in distributed environments.
 
-import std/[tables, options, times, hashes, sets, sequtils, json]
+import std/[tables, options, times, hashes, sets]
 import ../types
 import ../matching
 
