@@ -13,34 +13,14 @@
 ##   # Write a tuple
 ##   space.write(toTuple(toValue("task"), toValue(1'i64), toValue("pending")))
 ##
-##   # Read with pattern matching
-##   let result = space.read(toPattern(toValue("task"), nil(), nil()))
+##   # Read with pattern matching (`nilValue()` matches anything)
+##   let result = space.read(toPattern(toValue("task"), nilValue(), nilValue()))
 ##   ```
+##
+## The errors are those of `ninda/errors`, so `except PersistenceError` here
+## catches what the library raises. This module used to declare its own copies
+## of them, which nothing raised.
 
-# Re-export core modules (to be implemented)
-# import ninda/tuple
-# import ninda/matching
-# import ninda/space
-# import ninda/manager
-# import ninda/events
-# import ninda/errors
+import ninda/[types, matching, manager, events, errors]
 
-# Placeholder exports - will be replaced as modules are implemented
-type
-  NindaError* = object of CatchableError
-    ## Base exception for all Ninda errors
-
-  TimeoutError* = object of NindaError
-    ## Raised when an operation times out
-
-  BackpressureError* = object of NindaError
-    ## Raised when channel backpressure is applied (bpsError strategy)
-
-  ConnectionError* = object of NindaError
-    ## Raised when network connection fails
-
-  PersistenceError* = object of NindaError
-    ## Raised when persistence backend fails
-
-  InvalidPatternError* = object of NindaError
-    ## Raised when pattern format is invalid
+export types, matching, manager, events, errors

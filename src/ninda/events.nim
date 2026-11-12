@@ -3,7 +3,7 @@
 ## Provides EventType, TupleEvent, and Subscription types
 ## for reactive tuple space programming.
 
-import std/[asyncdispatch, options, times, sets]
+import std/[asyncdispatch, options, times]
 import ./types
 import ./actor/channel
 
@@ -68,11 +68,8 @@ proc recv*(sub: Subscription): Future[TupleEvent] {.async.} =
   return await sub.channel.recv()
 
 proc tryRecv*(sub: Subscription): Option[TupleEvent] =
-  ## Try to receive event (non-blocking)
-  let result = sub.channel.tryRecv()
-  if result.isOk:
-    return some(result.value)
-  return none(TupleEvent)
+  ## Try to receive event (non-blocking); none when no event is waiting.
+  sub.channel.tryRecv()
 
 proc isActive*(sub: Subscription): bool =
   ## Check if subscription is still active

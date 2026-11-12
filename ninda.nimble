@@ -36,6 +36,7 @@ task test, "Run tests":
   exec "nim c -r tests/unit/test_cluster.nim"
   exec "nim c -r tests/unit/test_actor_space.nim"
   exec "nim c -r tests/unit/test_error_cases.nim"
+  exec "nim c -r tests/unit/test_toplevel.nim"
   # Coordination tests
   exec "nim c -r tests/test_lease.nim"
   exec "nim c -r tests/test_barrier.nim"
