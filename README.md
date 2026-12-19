@@ -216,7 +216,7 @@ src/ninda/
 # Build library
 nim c -d:release src/ninda.nim
 
-# Build CLI
+# Build CLI (needs https://github.com/GodsGolemInc/nim-cli-tier cloned beside this repository)
 nim c -d:release src/ninda/cli.nim
 
 # Run tests

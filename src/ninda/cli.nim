@@ -1,13 +1,10 @@
 ## Ninda CLI - Command-line interface for tuple space operations
 ##
-## Usage:
-##   ninda server [--port PORT]      Start a tuple space server
-##   ninda write VALUE...            Write a tuple
-##   ninda read PATTERN...           Read a matching tuple
-##   ninda take PATTERN...           Take a matching tuple
-##   ninda --help                    Show help
+## Declared with tiers in `spec` below; `ninda --help` shows the everyday
+## commands and `ninda --help=all` everything.
 
-import std/[os, strutils, parseopt, asyncdispatch, options]
+import std/[os, strutils, asyncdispatch, options]
+import cli_tier
 import ./types
 import ./distributed/server
 import ./distributed/client
@@ -16,31 +13,27 @@ const
   DefaultPort = 9999
   Version = "0.1.0"
 
-proc showHelp() =
-  echo """
-ninda - Tuple Space CLI v""" & Version & """
+# Declared only here: --help shows T1, --help=all up to T3, --help=json is for a machine.
+const spec = CliSpec(
+  name: "ninda", summary: "Tuple Space CLI v" & Version,
+  global: @[
+    opt("port", t1, "Port of the server (server: where it listens)", value = "<n>",
+        default = $DefaultPort, short = 'p'),
+    opt("host", t1, "Host of the server (write, read, take)", value = "<host>", default = "localhost"),
+    opt("version", t2, "Show version", short = 'v')],
+  commands: @[
+    cmd("server", t1, "Start a tuple space server"),
+    cmd("write", t1, "Write a tuple to the server. Values: 42 -10 (integer), 3.14 (float), \"hello\" (string, use quotes), true false, _ (wildcard, for patterns only)",
+        args = "<value>..."),
+    cmd("read", t1, "Read a matching tuple (non-blocking). Pattern values as in write",
+        args = "<pattern>..."),
+    cmd("take", t1, "Take a matching tuple (non-blocking). Pattern values as in write",
+        args = "<pattern>...")],
+  exits: @[exitCode(0, "done, or help or version was shown"),
+           exitCode(1, "the command ran and failed (no values, no server, a port that is not a number)"),
+           exitCode(2, "the command line was wrong; nothing was done")])
 
-Usage:
-  ninda server [--port PORT]      Start a tuple space server (default: 9999)
-  ninda write VALUE...            Write a tuple to the server
-  ninda read PATTERN...           Read a matching tuple (non-blocking)
-  ninda take PATTERN...           Take a matching tuple (non-blocking)
-  ninda --help                    Show this help
-  ninda --version                 Show version
-
-Values:
-  42, -10         Integer values
-  3.14            Float values
-  "hello"         String values (use quotes)
-  true, false     Boolean values
-  _               Wildcard (for patterns only)
-
-Examples:
-  ninda server --port 8888
-  ninda write "task" 42 true
-  ninda read "task" _ _
-  ninda take "task" _ _
-"""
+assertSpec(spec)
 
 proc parseValue(s: string): TupleValue =
   ## Parse a string into a TupleValue
@@ -159,56 +152,29 @@ proc runTake(host: string, port: int, values: seq[string]) {.async.} =
 
   client.disconnect()
 
-proc main() =
-  var
-    command = ""
-    port = DefaultPort
-    host = "localhost"
-    args: seq[string] = @[]
+proc intOpt(p: Parsed; name: string; default: int): int =
+  ## --name as a number, or the default when it is not given.
+  let s = p.get(name)
+  if s.len == 0: return default
+  try:
+    result = parseInt(s)
+  except ValueError:
+    echo "Error: --", name, " is not a number: ", s
+    quit(1)
 
-  var p = initOptParser(commandLineParams())
-  var pendingPort = false
-  var pendingHost = false
-  while true:
-    p.next()
-    case p.kind
-    of cmdEnd: break
-    of cmdShortOption, cmdLongOption:
-      case p.key
-      of "help", "h":
-        showHelp()
-        quit(0)
-      of "version", "v":
-        echo "ninda v" & Version
-        quit(0)
-      of "port", "p":
-        if p.val.len > 0:
-          port = parseInt(p.val)
-        else:
-          pendingPort = true
-      of "host":
-        if p.val.len > 0:
-          host = p.val
-        else:
-          pendingHost = true
-      else:
-        echo "Unknown option: ", p.key
-        quit(1)
-    of cmdArgument:
-      if pendingPort:
-        port = parseInt(p.key)
-        pendingPort = false
-      elif pendingHost:
-        host = p.key
-        pendingHost = false
-      elif command == "":
-        command = p.key
-      else:
-        args.add(p.key)
+proc main() =
+  let p = spec.handle(commandLineParams())
+  if p.has("version"):
+    echo "ninda v" & Version
+    quit(0)
+  let command = p.command
+  let port = intOpt(p, "port", DefaultPort)
+  let host = p.get("host", "localhost")
+  let args = p.positionals
 
   case command
   of "":
-    showHelp()
+    echo spec.render(hvHuman)
     quit(0)
   of "server":
     waitFor runServer(port)
@@ -220,8 +186,7 @@ proc main() =
     waitFor runTake(host, port, args)
   else:
     echo "Unknown command: ", command
-    showHelp()
-    quit(1)
+    quit(2)
 
 when isMainModule:
   main()
