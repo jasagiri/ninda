@@ -116,10 +116,11 @@ graph LR
     subgraph Entry["WAL Entry"]
         SN["SeqNum<br/>(8 bytes)"]
         OP["OpType<br/>(1 byte)"]
-        TD["TupleData<br/>(variable)"]
+        PL["PayloadLen<br/>(4 bytes)"]
+        TD["SpaceName + TupleData<br/>(variable)"]
         CS["Checksum<br/>(4 bytes)"]
     end
-    SN --> OP --> TD --> CS
+    SN --> OP --> PL --> TD --> CS
 ```
 
 | OpType | 説明 |

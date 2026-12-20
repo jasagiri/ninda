@@ -4,7 +4,7 @@
 ## Creates new spaces on demand.
 ## Optionally persists operations to WAL for crash recovery.
 
-import std/[asyncdispatch, tables, options, hashes]
+import std/[asyncdispatch, tables, options]
 import ./actor/channel
 import ./actor/messages
 import ./actor/space
@@ -32,30 +32,26 @@ proc defaultConfig*(): SpaceManagerConfig =
     walPath: ""
   )
 
+proc getOrCreateSpace(manager: SpaceManager, name: string): BoundedChannel[SpaceMessage] =
+  ## Get or create a named space
+  if name == "":
+    return manager.defaultSpace
+
+  if name notin manager.spaces:
+    let mailbox = newBoundedChannel[SpaceMessage](manager.config.channelSize)
+    asyncCheck runTupleSpaceActor(mailbox, name)
+    manager.spaces[name] = mailbox
+
+  return manager.spaces[name]
+
 proc replayWAL(manager: SpaceManager) {.async.} =
-  ## Replay WAL entries to restore state
-  ## Builds net state by tracking writes minus takes
+  ## Replay WAL entries to restore what each space held, in the order written
   if manager.wal.isNil:
     return
 
-  let entries = manager.wal.load()
-
-  # Build net state: writes minus takes
-  # Use hash to track which tuples exist
-  var remaining: Table[Hash, Tuple]
-
-  for entry in entries:
-    let h = hash(entry.tupleData)
-    case entry.op
-    of walWrite:
-      remaining[h] = entry.tupleData
-    of walTake, walExpire:
-      remaining.del(h)
-
-  # Replay remaining tuples
-  for _, tup in remaining:
-    let (msg, reply) = newWriteMessage(tup, 0)
-    await manager.defaultSpace.send(msg)
+  for entry in liveEntries(manager.wal.load()):
+    let (msg, reply) = newWriteMessage(entry.tupleData, 0)
+    await manager.getOrCreateSpace(entry.space).send(msg)
     discard await reply.recv()
 
 proc newSpaceManager*(config: SpaceManagerConfig = defaultConfig()): SpaceManager =
@@ -98,18 +94,6 @@ proc compact*(manager: SpaceManager) =
   if not manager.wal.isNil:
     manager.wal.compact()
 
-proc getOrCreateSpace(manager: SpaceManager, name: string): BoundedChannel[SpaceMessage] =
-  ## Get or create a named space
-  if name == "":
-    return manager.defaultSpace
-
-  if name notin manager.spaces:
-    let mailbox = newBoundedChannel[SpaceMessage](manager.config.channelSize)
-    asyncCheck runTupleSpaceActor(mailbox, name)
-    manager.spaces[name] = mailbox
-
-  return manager.spaces[name]
-
 proc spaceNames*(manager: SpaceManager): seq[string] =
   ## Get all named space names (excluding default)
   result = @[]
@@ -147,6 +131,7 @@ proc writeAsync*(ts: TupleSpace, tup: Tuple, expiration: int64 = 0): Future[void
     ts.wal.append(WALEntry(
       seqNum: 0,  # Auto-assigned
       op: walWrite,
+      space: ts.name,
       tupleData: tup,
       checksum: 0
     ))
@@ -178,6 +163,7 @@ proc takeAsync*(ts: TupleSpace, pattern: Pattern, timeout: int64 = -1): Future[T
     ts.wal.append(WALEntry(
       seqNum: 0,
       op: walTake,
+      space: ts.name,
       tupleData: taken,
       checksum: 0
     ))
@@ -203,6 +189,7 @@ proc tryTakeAsync*(ts: TupleSpace, pattern: Pattern): Future[Option[Tuple]] {.as
     ts.wal.append(WALEntry(
       seqNum: 0,
       op: walTake,
+      space: ts.name,
       tupleData: result.get(),
       checksum: 0
     ))
@@ -231,15 +218,7 @@ proc tryRead*(ts: TupleSpace, pattern: Pattern): Option[Tuple] =
 
 proc tryTake*(ts: TupleSpace, pattern: Pattern): Option[Tuple] =
   ## Non-blocking take - returns immediately
-  var resultOpt: Option[Tuple]
-
-  proc doTryTake() {.async.} =
-    let (msg, reply) = newTryTakeMessage(pattern)
-    await ts.mailbox.send(msg)
-    resultOpt = await reply.recv()
-
-  waitFor doTryTake()
-  return resultOpt
+  waitFor ts.tryTakeAsync(pattern)
 
 proc readAll*(ts: TupleSpace, pattern: Pattern): seq[Tuple] =
   ## Read all matching tuples (non-destructive)
@@ -330,6 +309,7 @@ proc writeAllAsync*(ts: TupleSpace, tuples: seq[Tuple], expirations: seq[int64] 
       ts.wal.append(WALEntry(
         seqNum: 0,
         op: walWrite,
+        space: ts.name,
         tupleData: tup,
         checksum: 0
       ))
@@ -355,6 +335,7 @@ proc takeAllAsync*(ts: TupleSpace, pattern: Pattern, limit: int = high(int)): Fu
       ts.wal.append(WALEntry(
         seqNum: 0,
         op: walTake,
+        space: ts.name,
         tupleData: tup,
         checksum: 0
       ))

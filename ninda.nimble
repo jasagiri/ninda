@@ -37,6 +37,9 @@ task test, "Run tests":
   exec "nim c -r tests/unit/test_actor_space.nim"
   exec "nim c -r tests/unit/test_error_cases.nim"
   exec "nim c -r tests/unit/test_toplevel.nim"
+  # Persistence across restarts
+  exec "nim c -r tests/external/test_restart.nim"
+  exec "nim c -r tests/integration/test_persistence.nim"
   # Coordination tests
   exec "nim c -r tests/test_lease.nim"
   exec "nim c -r tests/test_barrier.nim"

@@ -317,7 +317,8 @@ await ts.writeAsync(toTuple(strVal("important"), intVal(42)))
 
 ### Recovery
 
-Data is automatically recovered on restart:
+Data is automatically recovered on restart, each tuple in the space it was written to.
+After a crash, what was written since the last `manager.flush()` may be missing:
 
 ```nim
 # Previous data is restored

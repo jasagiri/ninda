@@ -252,8 +252,9 @@ Write-Ahead Log (WAL) for durability.
 packet-beta
   0-63: "SeqNum (8 bytes)"
   64-71: "OpType (1 byte)"
-  72-135: "TupleData (variable)"
-  136-167: "Checksum (4 bytes)"
+  72-103: "PayloadLen (4 bytes)"
+  104-167: "Payload (variable)"
+  168-199: "Checksum (4 bytes)"
 ```
 
 Alternative representation:
@@ -261,9 +262,13 @@ Alternative representation:
 | Field | Size | Description |
 |-------|------|-------------|
 | SeqNum | 8 bytes | Sequence number |
-| OpType | 1 byte | Operation type |
-| TupleData | variable | Serialized tuple |
+| OpType | 1 byte | Operation type; bit `0x80` says that the payload begins with a space name |
+| PayloadLen | 4 bytes | Length of the payload |
+| Payload | variable | Length of the space name (4 bytes), the name, the serialized tuple |
 | Checksum | 4 bytes | CRC32 checksum |
+
+A log of ninda 0.1.0 has no space names. It is still read: its tuples go to the
+default space. ninda 0.1.0 cannot read a log written by this version.
 
 ### Operations
 
@@ -275,23 +280,17 @@ Alternative representation:
 
 ### Recovery Process
 
-1. Load all WAL entries
-2. Build net state (writes - takes)
-3. Replay remaining tuples to actor
+1. Move what cannot be read at the end of the log (a record cut short by a crash) to `<log>.corrupt`
+2. Load all WAL entries
+3. Keep the writes that no take has ended. Each take ends one write of an equal tuple in the same space
+4. Replay them, in the order written, to the space they were written to
+
+Expiration times are not in the log: a restored tuple does not expire.
 
 ```nim
 proc replayWAL(manager: SpaceManager) =
-  var remaining: Table[Hash, Tuple]
-
-  for entry in wal.load():
-    case entry.op
-    of walWrite:
-      remaining[hash(entry.tupleData)] = entry.tupleData
-    of walTake, walExpire:
-      remaining.del(hash(entry.tupleData))
-
-  for tup in remaining.values:
-    ts.write(tup)
+  for entry in liveEntries(manager.wal.load()):
+    manager.space(entry.space).write(entry.tupleData)  # without logging it again
 ```
 
 ### Compaction

@@ -4,10 +4,14 @@
 ## to disk before applying them to memory.
 ##
 ## Format: 8b seqNum + 1b op + 4b payloadLen + payload + 4b crc32
+## Payload: 4b length of the space name + the name + the tuple. Records of
+## ninda 0.1.0 have the tuple only, and their op byte lacks the NamesSpace bit;
+## the space they were written to is not known, so it reads as the default one.
 
-import std/[streams, os, tables, hashes]
+import std/[deques, streams, os, tables]
 import ../types
 import ../errors
+import ../logging
 
 type
   WALOp* = enum
@@ -18,6 +22,7 @@ type
   WALEntry* = object
     seqNum*: uint64
     op*: WALOp
+    space*: string  ## Name of the space; empty for the default one
     tupleData*: Tuple
     checksum*: uint32
 
@@ -27,6 +32,11 @@ type
     currentSeqNum: uint64
 
   WALCorruptionError* = object of NindaError
+
+const
+  NamesSpace = 0x80  ## Bit of the op byte: the payload begins with the space name
+  HeaderLen = 8 + 1 + 4
+  ChecksumLen = 4
 
 # CRC32 implementation (simple polynomial-based)
 const CRC32_TABLE: array[256, uint32] = block:
@@ -128,79 +138,124 @@ proc deserializeTuple(s: Stream): Tuple =
   for _ in 0..<len:
     result.add(s.deserializeTupleValue())
 
+proc payload(entry: WALEntry): string =
+  ## The space and the tuple as bytes. Two records are of the same tuple in the
+  ## same space exactly when these are equal. Why not compare the tuples: a NaN
+  ## is not equal to itself, and different tuples can share a hash.
+  let s = newStringStream()
+  s.writeUint32(entry.space.len.uint32)
+  s.write(entry.space)
+  s.serializeTuple(entry.tupleData)
+  s.data
+
 proc serialize*(entry: WALEntry): string =
   ## Serialize WAL entry to binary format
+  let payload = entry.payload
   let ss = newStringStream()
-
-  # Write header: seqNum + op
   ss.writeUint64(entry.seqNum)
-  ss.write(char(entry.op.ord))
-
-  # Serialize payload to get length
-  let payloadStream = newStringStream()
-  payloadStream.serializeTuple(entry.tupleData)
-  payloadStream.setPosition(0)
-  let payload = payloadStream.readAll()
-
-  # Write payload length and payload
+  ss.write(char(entry.op.ord or NamesSpace))
   ss.writeUint32(payload.len.uint32)
   ss.write(payload)
+  ss.writeUint32(crc32(ss.data))
+  ss.data
 
-  # Calculate and write checksum over everything before it
-  ss.setPosition(0)
-  let dataForChecksum = ss.readAll()
-  let checksum = crc32(dataForChecksum)
-  ss.setPosition(ss.getPosition())
-  ss.writeUint32(checksum)
-
-  ss.setPosition(0)
-  result = ss.readAll()
-
-proc deserializeWALEntry*(data: string): (WALEntry, int) =
-  ## Deserialize WAL entry from binary data
-  ## Returns the entry and number of bytes consumed
-  if data.len < 17:  # Minimum: 8 + 1 + 4 + 0 + 4
+proc deserializeWALEntry*(data: string, start = 0): (WALEntry, int) =
+  ## Deserialize the WAL entry that begins at `start`.
+  ## Returns the entry and number of bytes consumed. Raises WALCorruptionError
+  ## when the bytes are not a whole record, and PersistenceError when they are
+  ## one this version does not know.
+  if data.len - start < HeaderLen + ChecksumLen:
     raise newException(WALCorruptionError, "Data too short for WAL entry")
 
-  let ss = newStringStream(data)
-
-  # Read header
-  let seqNum = ss.readUint64()
-  let op = WALOp(ss.readChar().ord)
-
-  # Read payload
-  let payloadLen = ss.readUint32().int
-  if ss.getPosition() + payloadLen + 4 > data.len:
+  let header = newStringStream(data[start ..< start + HeaderLen])
+  let seqNum = header.readUint64()
+  let opByte = header.readChar().ord
+  let payloadLen = header.readUint32().int
+  if payloadLen > data.len - start - HeaderLen - ChecksumLen:
     raise newException(WALCorruptionError, "Payload length exceeds data")
 
-  let payloadStart = ss.getPosition()
-  let tupleData = ss.deserializeTuple()
-
-  # Read and verify checksum
-  let storedChecksum = ss.readUint32()
-  let bytesRead = ss.getPosition()
-
-  # Verify checksum
-  let dataForChecksum = data[0..<(bytesRead - 4)]
-  let computedChecksum = crc32(dataForChecksum)
+  # The checksum comes first: nothing of a damaged record is interpreted
+  let payloadEnd = start + HeaderLen + payloadLen
+  let storedChecksum = newStringStream(data[payloadEnd ..< payloadEnd + ChecksumLen]).readUint32()
+  let computedChecksum = crc32(data[start ..< payloadEnd])
   if storedChecksum != computedChecksum:
     raise newException(WALCorruptionError,
       "Checksum mismatch: stored=" & $storedChecksum & " computed=" & $computedChecksum)
 
-  result = (WALEntry(
-    seqNum: seqNum,
-    op: op,
-    tupleData: tupleData,
-    checksum: storedChecksum
-  ), bytesRead)
+  let opOrd = opByte and not NamesSpace
+  if opOrd > WALOp.high.ord:
+    raise newPersistenceError("WAL record " & $seqNum & " has an unknown operation " & $opByte &
+      "; was it written by a newer ninda?")
+
+  let payload = newStringStream(data[start + HeaderLen ..< payloadEnd])
+  var entry = WALEntry(seqNum: seqNum, op: WALOp(opOrd), checksum: storedChecksum)
+  if (opByte and NamesSpace) != 0:
+    entry.space = payload.readStr(payload.readUint32().int)
+  entry.tupleData = payload.deserializeTuple()
+  result = (entry, HeaderLen + payloadLen + ChecksumLen)
+
+proc readRecords(data: string): tuple[entries: seq[WALEntry], readable: int] =
+  ## The entries up to the first damaged record, and how many bytes they take.
+  while result.readable < data.len:
+    try:
+      let (entry, bytesRead) = deserializeWALEntry(data, result.readable)
+      result.entries.add(entry)
+      result.readable += bytesRead
+    except WALCorruptionError:
+      break
+
+proc liveEntries*(entries: seq[WALEntry]): seq[WALEntry] =
+  ## The writes whose tuple was not taken and has not expired, in the order
+  ## they were written. A take ends one write of that tuple in that space: the
+  ## earliest, which is the one a space hands out.
+  var alive = newSeq[bool](entries.len)
+  var writes: Table[string, Deque[int]]
+  for i, entry in entries:
+    case entry.op
+    of walWrite:
+      writes.mgetOrPut(entry.payload, initDeque[int]()).addLast(i)
+      alive[i] = true
+    of walTake, walExpire:
+      writes.withValue(entry.payload, ended):
+        if ended[].len > 0:
+          alive[ended[].popFirst()] = false
+  for i, entry in entries:
+    if alive[i]:
+      result.add(entry)
+
+proc setAsideDamage(path: string) =
+  ## Entries are appended at the end of the log and read up to the first
+  ## damaged record, so a record cut short by a crash would hide everything
+  ## written after it. Move what cannot be read to `path`.corrupt.
+  let data = readFile(path)
+  let readable = readRecords(data).readable
+  if readable == data.len:
+    return
+  let permissions = getFilePermissions(path)
+  let damaged = path & ".corrupt"
+  let aside = open(damaged, fmAppend)
+  try:
+    setFilePermissions(damaged, permissions)
+    aside.write(data[readable .. ^1])
+  finally:
+    aside.close()
+  # Why not cut the log in place: a crash in the middle would lose the rest
+  let recovered = path & ".recover"
+  writeFile(recovered, data[0 ..< readable])
+  setFilePermissions(recovered, permissions)
+  moveFile(recovered, path)
+  newLogger("wal").error("the end of the log could not be read and was set aside",
+    ("log", path), ("bytes", $(data.len - readable)), ("kept_in", damaged))
 
 proc newWALBackend*(path: string): WALBackend =
-  ## Create a new WAL backend at the given path
+  ## Create a new WAL backend at the given path. The end of an existing log
+  ## that cannot be read is moved to `path`.corrupt.
   result = WALBackend(
     path: path,
     currentSeqNum: 0
   )
   if fileExists(path):
+    setAsideDamage(path)
     result.file = newFileStream(path, fmReadWriteExisting)
     # Seek to end for appending
     result.file.setPosition(result.file.getPosition())
@@ -254,21 +309,9 @@ proc load*(wal: WALBackend): seq[WALEntry] =
 
   defer: file.close()
 
-  var data = file.readAll()
-  var pos = 0
-
-  while pos < data.len:
-    try:
-      let remaining = data[pos..^1]
-      if remaining.len < 17:
-        break
-      let (entry, bytesRead) = deserializeWALEntry(remaining)
-      result.add(entry)
-      wal.currentSeqNum = max(wal.currentSeqNum, entry.seqNum)
-      pos += bytesRead
-    except WALCorruptionError:
-      # Stop at first corrupted entry
-      break
+  result = readRecords(file.readAll()).entries
+  for entry in result:
+    wal.currentSeqNum = max(wal.currentSeqNum, entry.seqNum)
 
 proc compact*(wal: WALBackend) =
   ## Compact the WAL by removing taken entries
@@ -281,27 +324,18 @@ proc compact*(wal: WALBackend) =
     let e = w.load()
     e
 
-  # Build set of tuples that have been taken
-  var remaining: Table[Hash, WALEntry]
-
-  for entry in entries:
-    let h = hash(entry.tupleData)
-    case entry.op
-    of walWrite:
-      remaining[h] = entry
-    of walTake, walExpire:
-      remaining.del(h)
-
   # Write compacted entries
   let compactPath = wal.path & ".compact"
+  removeFile(compactPath)  # one left by a crash would be appended to
   var newWal = newWALBackend(compactPath)
   var newSeqNum: uint64 = 0
 
-  for _, entry in remaining:
+  for entry in liveEntries(entries):
     inc newSeqNum
     newWal.append(WALEntry(
       seqNum: newSeqNum,
       op: walWrite,
+      space: entry.space,
       tupleData: entry.tupleData,
       checksum: 0
     ))
@@ -309,8 +343,7 @@ proc compact*(wal: WALBackend) =
   newWal.flush()
   newWal.close()
 
-  # Atomic replace
-  removeFile(wal.path)
+  # Atomic replace: moveFile overwrites, so there is always a log to open
   moveFile(compactPath, wal.path)
 
   # Reopen

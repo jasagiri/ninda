@@ -5,7 +5,6 @@
 import std/[unittest, asyncdispatch, os, times, options]
 import ../../src/ninda/types
 import ../../src/ninda/manager
-import ../../src/ninda/persistence/wal
 
 suite "Persistence - WAL Integration":
   var walPath: string
@@ -191,8 +190,7 @@ suite "Persistence - Named Spaces":
       removeFile(walPath)
 
   test "default space persists":
-    # Named spaces persistence is a future enhancement
-    # For MVP, only default space is persisted
+    # The named ones are tested in tests/external/test_restart.nim
     block:
       var mgr = newSpaceManager(walPath = walPath)
       let ts = mgr.space()  # Default space
